@@ -36,8 +36,6 @@ import com.bumptech.glide.request.target.Target;
 
 import java.util.Locale;
 
-import com.gu.toolargetool.TooLargeTool;
-
 public class ProductActivity extends BaseActivity {
 
     private Product mProduct;
@@ -48,8 +46,6 @@ public class ProductActivity extends BaseActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-
-        TooLargeTool.startLogging(getApplication());
 
         setContentView(R.layout.activity_product_editing);
 
@@ -232,23 +228,11 @@ public class ProductActivity extends BaseActivity {
     }
 
     private void onImgProductClick() {
-        Intent intent;
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.KITKAT) {
-            intent = new Intent();
-            intent.setAction(Intent.ACTION_GET_CONTENT);
-        } else {
-            intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            intent.addCategory(Intent.CATEGORY_OPENABLE);
-        }
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("image/*");
-
-        Intent pickIntent = new Intent(Intent.ACTION_PICK, android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
-        pickIntent.setType("image/*");
-
-        Intent chooserIntent = Intent.createChooser(intent, "Select Image");
-        chooserIntent.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{pickIntent});
-
-        startActivityForResult(chooserIntent, PICK_IMAGE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(Intent.createChooser(intent, "Select Image"), PICK_IMAGE);
     }
 
     @Override
@@ -257,8 +241,9 @@ public class ProductActivity extends BaseActivity {
 
         switch (requestCode) {
             case PICK_IMAGE:
-                if (resultCode == RESULT_OK) {
-                    mProduct.setImageUri(data.getData());
+                if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                    Uri persistedUri = Utils.persistPickedImageUri(this, data.getData());
+                    mProduct.setImageUri(persistedUri);
                     askForPermissionAndSetProductImage();
                 }
                 break;
@@ -294,6 +279,10 @@ public class ProductActivity extends BaseActivity {
     }
 
     private void askForPermissionAndSetProductImage() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setProductImage();
+            return;
+        }
         if (Build.VERSION.SDK_INT > Build.VERSION_CODES.JELLY_BEAN) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
                     != PackageManager.PERMISSION_GRANTED) {

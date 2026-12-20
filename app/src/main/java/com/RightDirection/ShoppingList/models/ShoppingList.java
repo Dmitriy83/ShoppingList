@@ -331,6 +331,7 @@ public class ShoppingList extends ListItem implements IDataBaseOperations {
                 if (productFromDB == null) {
                     // Товар не найден в базе данных, и его необходимо добавить
                     currentProduct.addToDB(context);
+                    foundProducts.put(currentProduct.getName(), currentProduct);
                 }else{
                     // Товар найден в базе данных, установим корректный id для него.
                     currentProduct.setId(productFromDB.getId());
@@ -375,6 +376,7 @@ public class ShoppingList extends ListItem implements IDataBaseOperations {
                     contentValues.put(SL_ContentProvider.KEY_UNIT_SHORT_NAME, currentUnit.getShortName());
                     Uri insertedId = contentResolver.insert(SL_ContentProvider.UNITS_CONTENT_URI, contentValues);
                     currentUnit.setId(ContentUris.parseId(insertedId));
+                    foundUnits.put(currentUnit.getShortName(), currentUnit);
                 }else{
                     // Ед. измерения найдена в базе данных, установим корректный id для ед. измерения продукта.
                     currentUnit.setId(unitFromDB.getId());

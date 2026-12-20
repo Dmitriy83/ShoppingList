@@ -16,7 +16,7 @@ import com.RightDirection.ShoppingList.R;
 import com.RightDirection.ShoppingList.interfaces.IListItem;
 import com.RightDirection.ShoppingList.models.Category;
 import com.RightDirection.ShoppingList.models.Product;
-import com.google.android.gms.appinvite.AppInviteInvitation;
+import android.content.Intent;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -24,6 +24,10 @@ import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.UUID;
 import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -263,12 +267,42 @@ public class Utils {
      * Создание и запуск намерения, которое дает пользователю возможность отпрпвки приглашения
      */
     public static void sendInvitation(Activity activity, String message, int requestCode) {
-        Intent intent = new AppInviteInvitation.IntentBuilder(activity.getString(R.string.invitation_title))
-                .setMessage(message)
-                .setDeepLink(Uri.parse(activity.getString(R.string.market_app_link)))
-                .setCallToActionText(activity.getString(R.string.invitation_call_to_action_text))
-                .build();
-        activity.startActivityForResult(intent, requestCode);
+        Intent sendIntent = new Intent(Intent.ACTION_SEND);
+        sendIntent.setType("text/plain");
+        sendIntent.putExtra(Intent.EXTRA_SUBJECT, activity.getString(R.string.invitation_title));
+        sendIntent.putExtra(Intent.EXTRA_TEXT, message + "\n" + activity.getString(R.string.market_app_link));
+        activity.startActivityForResult(
+                Intent.createChooser(sendIntent, activity.getString(R.string.invitation_title)),
+                requestCode);
+    }
+
+    public static Uri persistPickedImageUri(Context context, Uri sourceUri) {
+        if (context == null || sourceUri == null) return null;
+        try {
+            context.getContentResolver().takePersistableUriPermission(
+                    sourceUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            return sourceUri;
+        } catch (SecurityException ignored) {
+            // ACTION_PICK или сторонний провайдер не дал постоянный грант — копируем файл во внутреннее хранилище
+        }
+        File dir = new File(context.getFilesDir(), "picked_images");
+        if (!dir.exists() && !dir.mkdirs()) {
+            return sourceUri;
+        }
+        File dest = new File(dir, "img_" + UUID.randomUUID().toString() + ".jpg");
+        try (InputStream in = context.getContentResolver().openInputStream(sourceUri);
+             OutputStream out = new FileOutputStream(dest)) {
+            if (in == null) return sourceUri;
+            byte[] buf = new byte[8192];
+            int len;
+            while ((len = in.read(buf)) > 0) {
+                out.write(buf, 0, len);
+            }
+            return Uri.fromFile(dest);
+        } catch (Exception e) {
+            e.printStackTrace();
+            return sourceUri;
+        }
     }
 
     public static void calculateTotalSum(Activity activity, ArrayList<IListItem> products){

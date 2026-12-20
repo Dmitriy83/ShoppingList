@@ -9,7 +9,7 @@ import com.RightDirection.ShoppingList.R;
 import com.RightDirection.ShoppingList.enums.EXTRAS_KEYS;
 import com.RightDirection.ShoppingList.models.FirebaseShoppingList;
 import com.RightDirection.ShoppingList.models.User;
-import com.RightDirection.ShoppingList.services.ExchangeService;
+import com.RightDirection.ShoppingList.services.ExchangeWorker;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.database.DataSnapshot;
@@ -30,7 +30,7 @@ public class FirebaseUtil {
         return FirebaseDatabase.getInstance().getReference();
     }
 
-    private static String getCurrentUserId() {
+    public static String getCurrentUserId() {
         FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
         if (user != null) {
             return user.getUid();
@@ -119,7 +119,7 @@ public class FirebaseUtil {
 
     public static boolean userSignedIn(Context context) {
         User user = readUserFromPref(context);
-        return (user != null);
+        return (user != null && FirebaseAuth.getInstance().getCurrentUser() != null);
     }
 
     public static DatabaseReference getBlackListRef() {
@@ -128,17 +128,10 @@ public class FirebaseUtil {
         return currentUserRef.child(BLACK_LIST_PATH);
     }
 
-    public static void restartServiceToReceiveShoppingListsFromFirebase(Context context){
+    public static void restartServiceToReceiveShoppingListsFromFirebase(Context context) {
         if (context == null) return;
 
         Toast.makeText(context, R.string.receiving, Toast.LENGTH_SHORT).show();
-
-        Intent intent = new Intent(context, ExchangeService.class);
-        // Т.к. пользователь запустил команду интерактивно, будем оповещать его о таймаутах, ошибках соединения и т.д.
-        intent.putExtra(EXTRAS_KEYS.NOTIFY_SOURCE_ACTIVITY.getValue(), true);
-        // Если сервис был запущен по таймеру, остановим его, чтобы пользователю
-        // передавались сообщения (по таймеру сообщения не возвращаются).
-        context.stopService(intent);
-        context.startService(intent);
+        ExchangeWorker.triggerImmediateExchange(context, true);
     }
 }

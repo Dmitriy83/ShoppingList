@@ -1,17 +1,29 @@
-# Add project specific ProGuard rules here.
-# By default, the flags in this file are appended to flags specified
-# in C:\Users\zhiharev\AppData\Local\Android\sdk/tools/proguard/proguard-android.txt
-# You can edit the include path and order by changing the proguardFiles
-# directive in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Keep Firebase RTDB / Parcelable model classes intact for reflection serialization
+-keep class com.RightDirection.ShoppingList.models.** { *; }
+-keepclassmembers class com.RightDirection.ShoppingList.models.** { *; }
 
-# Add any project specific keep options here:
+# Keep custom views, preferences, and fragments inflated from XML
+-keep class com.RightDirection.ShoppingList.views.** { *; }
+-keep class com.RightDirection.ShoppingList.fragments.** { *; }
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Keep third-party UI & SQLite helper classes
+-keep class com.readystatesoftware.sqliteasset.** { *; }
+-keep class com.jjoe64.graphview.** { *; }
+-keep class com.github.chrisbanes.photoview.** { *; }
+-keep class de.hdodenhof.circleimageview.** { *; }
+
+# Firebase & FirebaseUI
+-keepattributes Signature
+-keepattributes *Annotation*
+-keepclassmembers class * {
+    @com.google.firebase.database.PropertyName *;
+    @com.google.firebase.database.Exclude *;
+}
+
+# Parcelable
+-keepclassmembers class * implements android.os.Parcelable {
+    public static final ** CREATOR;
+}
+
+# Ignore benign warnings from older libraries
+-dontwarn org.codehaus.mojo.animal_sniffer.IgnoreJRERequirement

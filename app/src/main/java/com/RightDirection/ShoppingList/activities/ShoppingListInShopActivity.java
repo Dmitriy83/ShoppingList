@@ -205,63 +205,47 @@ public class ShoppingListInShopActivity extends BaseActivity implements android.
         View view = findViewById(android.R.id.content);
         if (view == null) return super.onOptionsItemSelected(item);
 
-        switch (id) {
-            case R.id.action_filter: {
-                if (mProductsAdapter.isFiltered()) {
-                    setFilterItemUnselected();
-                    mProductsAdapter.showChecked();
-                    mShoppingList.setFiltered(false);
-                } else {
-                    setFilterItemSelected();
-                    mProductsAdapter.hideChecked();
-                    mShoppingList.setFiltered(true);
-                }
-                break;
+        if (id == R.id.action_filter) {
+            if (mProductsAdapter.isFiltered()) {
+                setFilterItemUnselected();
+                mProductsAdapter.showChecked();
+                mShoppingList.setFiltered(false);
+            } else {
+                setFilterItemSelected();
+                mProductsAdapter.hideChecked();
+                mShoppingList.setFiltered(true);
             }
-            case R.id.action_edit_shopping_list: {
-                saveCheckedInDB();
-                mShoppingList.startEditingActivity(this);
-                finish();
-                break;
-            }
-            case R.id.action_share: {
-                prepareShoppingListForSending();
-                mShoppingList.share(this);
-                break;
-            }
-            case R.id.action_load_list: {
-                mShoppingList.startLoadShoppingListActivity(this);
-                finish();
-                break;
-            }
-            case R.id.action_remove_checked: {
-                // Сначала необходимо снять фильтр
-                removeFilter();
-                // сначала заполним объект списком для изменения
-                Utils.removeCategoriesFromArrayListOfProducts(mProducts);
-                mShoppingList.setProducts(mProducts);
-                // удалим вычеркнутые элементы из БД
-                mShoppingList.removeCheckedFromDB(this);
-                if (showCategories()) Utils.addCategoriesInArrayListOfProducts(this, mProducts);
-                // заменим массив для фильтрации
-                ArrayList<IListItem> originalValues = new ArrayList<>(mProducts);
-                mProductsAdapter.setOriginalValues(originalValues);
-                mProductsAdapter.notifyDataSetChanged();
-                refreshTotalSum();
-
-                break;
-            }
-            case R.id.action_deselect_all: {
-                mProductsAdapter.deselectAll();
-                mProductsAdapter.notifyDataSetChanged();
-                refreshTotalSum();
-                break;
-            }
-            case R.id.action_send_to_friend: {
-                prepareShoppingListForSending();
-                mShoppingList.openChooseRecipientActivity(this);
-                break;
-            }
+        } else if (id == R.id.action_edit_shopping_list) {
+            saveCheckedInDB();
+            mShoppingList.startEditingActivity(this);
+            finish();
+        } else if (id == R.id.action_share) {
+            prepareShoppingListForSending();
+            mShoppingList.share(this);
+        } else if (id == R.id.action_load_list) {
+            mShoppingList.startLoadShoppingListActivity(this);
+            finish();
+        } else if (id == R.id.action_remove_checked) {
+            // Сначала необходимо снять фильтр
+            removeFilter();
+            // сначала заполним объект списком для изменения
+            Utils.removeCategoriesFromArrayListOfProducts(mProducts);
+            mShoppingList.setProducts(mProducts);
+            // удалим вычеркнутые элементы из БД
+            mShoppingList.removeCheckedFromDB(this);
+            if (showCategories()) Utils.addCategoriesInArrayListOfProducts(this, mProducts);
+            // заменим массив для фильтрации
+            ArrayList<IListItem> originalValues = new ArrayList<>(mProducts);
+            mProductsAdapter.setOriginalValues(originalValues);
+            mProductsAdapter.notifyDataSetChanged();
+            refreshTotalSum();
+        } else if (id == R.id.action_deselect_all) {
+            mProductsAdapter.deselectAll();
+            mProductsAdapter.notifyDataSetChanged();
+            refreshTotalSum();
+        } else if (id == R.id.action_send_to_friend) {
+            prepareShoppingListForSending();
+            mShoppingList.openChooseRecipientActivity(this);
         }
 
         return super.onOptionsItemSelected(item);

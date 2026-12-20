@@ -17,12 +17,11 @@ import com.RightDirection.ShoppingList.enums.EXTRAS_KEYS;
 import com.RightDirection.ShoppingList.interfaces.IListItem;
 import com.RightDirection.ShoppingList.models.ShoppingList;
 import com.RightDirection.ShoppingList.utils.FirebaseObservables;
+import com.RightDirection.ShoppingList.utils.FirebaseUtil;
 import com.RightDirection.ShoppingList.utils.Utils;
 import com.RightDirection.ShoppingList.views.CustomRecyclerView;
 import com.RightDirection.ShoppingList.views.NpaLinearLayoutManager;
-import com.google.android.gms.common.ConnectionResult;
-import com.google.android.gms.common.api.GoogleApiClient;
-import com.google.firebase.crash.FirebaseCrash;
+import com.google.firebase.database.DatabaseReference;
 
 import java.util.ArrayList;
 import java.util.concurrent.TimeUnit;
@@ -32,7 +31,7 @@ import io.reactivex.android.schedulers.AndroidSchedulers;
 import io.reactivex.functions.Consumer;
 
 public class ChooseRecipientActivity extends BaseActivity implements
-        GoogleApiClient.OnConnectionFailedListener, ListAdapterRecipients.IOnRecipientChosenListener{
+        ListAdapterRecipients.IOnRecipientChosenListener {
 
     private static final String TAG = "ChooseRecipientActivity";
     private ListAdapterRecipients mRecipientsAdapter;
@@ -48,7 +47,7 @@ public class ChooseRecipientActivity extends BaseActivity implements
             ArrayList<IListItem> products = getIntent().getParcelableArrayListExtra(EXTRAS_KEYS.PRODUCTS.getValue());
             if (products != null) mShoppingList.setProducts(products);
         }else {
-            FirebaseCrash.logcat(Log.ERROR, TAG, getString(R.string.shopping_list_transfer_error));
+            Log.e(TAG, getString(R.string.shopping_list_transfer_error));
             Toast.makeText(this, R.string.shopping_list_transfer_error, Toast.LENGTH_LONG).show();
             finish();
         }
@@ -72,13 +71,14 @@ public class ChooseRecipientActivity extends BaseActivity implements
     };
 
     @Override
-    public void onConnectionFailed(@NonNull ConnectionResult connectionResult) {
-        Log.w(TAG, "onConnectionFailed:" + connectionResult);
-    }
-
-    @Override
     protected void onStart() {
         super.onStart();
+
+        DatabaseReference friendsRef = FirebaseUtil.getFriendsRef();
+        if (friendsRef == null) {
+            finish();
+            return;
+        }
 
         // Обновление списка производим при каждом рестарте активности
         CustomRecyclerView recyclerView = findViewById(R.id.rvRecipients);
@@ -88,12 +88,13 @@ public class ChooseRecipientActivity extends BaseActivity implements
         // т.к. содержимое не изменяет размер макета
         recyclerView.setHasFixedSize(true);
         recyclerView.setLayoutManager(new NpaLinearLayoutManager(this));
-        mRecipientsAdapter = new ListAdapterRecipients(this);
+        mRecipientsAdapter = new ListAdapterRecipients(this, friendsRef);
         recyclerView.setAdapter(mRecipientsAdapter);
+        mRecipientsAdapter.startListening();
 
         // Добавим слушателя на событие, которое будет вызываться один раз.
         // В данном случае, при окончании первоначальной загрузки данных в адаптер.
-        FirebaseObservables.endLoadingToAdapterObservable()
+        addDisposable(FirebaseObservables.endLoadingToAdapterObservable(friendsRef)
                 .timeout(Utils.TIMEOUT, TimeUnit.MILLISECONDS)
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(
@@ -118,14 +119,14 @@ public class ChooseRecipientActivity extends BaseActivity implements
                                     System.out.println(R.string.connection_failed + " " + e.getMessage());
                                 }
                             }
-                        });
+                        }));
     }
 
     @Override
     protected void onStop() {
         super.onStop();
         // Очистим адаптер, что прекратит чтение из Firebase
-        mRecipientsAdapter.cleanup();
+        if (mRecipientsAdapter != null) mRecipientsAdapter.stopListening();
     }
 
     private void showRecyclerViewProgressBar(){
@@ -142,7 +143,7 @@ public class ChooseRecipientActivity extends BaseActivity implements
     public void onRecipientChosen(String userKey) {
         showProgressDialog(getString(R.string.sending));
 
-        FirebaseObservables.sendShoppingListToFBObservable(mShoppingList, this, userKey)
+        addDisposable(FirebaseObservables.sendShoppingListToFBObservable(mShoppingList, this, userKey)
                 .timeout(Utils.TIMEOUT, TimeUnit.MILLISECONDS)
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(
@@ -169,6 +170,6 @@ public class ChooseRecipientActivity extends BaseActivity implements
                                 }
                                 finish();
                             }
-                        });
+                        }));
     }
 }

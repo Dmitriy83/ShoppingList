@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Looper;
 import android.os.Parcel;
 import android.widget.Toast;
 
@@ -198,8 +199,10 @@ public class Product extends ListItem implements IDataBaseOperations {
             if (data.moveToNext()) {
                 int keyIdIndex = data.getColumnIndexOrThrow(SL_ContentProvider.KEY_PRODUCT_ID);
                 setId(data.getLong(keyIdIndex));
-                Toast.makeText(context, context.getString(R.string.product_is_exist),
-                        Toast.LENGTH_SHORT).show();
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    Toast.makeText(context, context.getString(R.string.product_is_exist),
+                            Toast.LENGTH_SHORT).show();
+                }
                 data.close();
                 return;
             }

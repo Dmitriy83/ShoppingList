@@ -67,7 +67,7 @@ public class ListItem implements IListItem {
     }
 
     public String getNameForFirebase() {
-        return name.replaceAll("[#.${}]", "_");
+        return (name == null) ? "" : name.replaceAll("[.#$\\[\\]/]", "_");
     }
 
     public void setName(String name) {

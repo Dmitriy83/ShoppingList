@@ -1,34 +1,29 @@
 package com.RightDirection.ShoppingList.activities;
 
-import android.annotation.SuppressLint;
-import android.app.AlarmManager;
-import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.CursorLoader;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
-import android.os.AsyncTask;
 import android.os.Build;
 import android.os.Bundle;
-import android.preference.PreferenceManager;
-import androidx.annotation.NonNull;
-import com.google.android.material.floatingactionbutton.FloatingActionButton;
-import com.google.android.material.navigation.NavigationView;
-import androidx.core.view.GravityCompat;
-import androidx.drawerlayout.widget.DrawerLayout;
-import androidx.appcompat.app.ActionBarDrawerToggle;
-import androidx.appcompat.widget.Toolbar;
 import android.util.Log;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import androidx.activity.OnBackPressedCallback;
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.ActionBarDrawerToggle;
+import androidx.appcompat.widget.Toolbar;
+import androidx.core.content.ContextCompat;
+import androidx.core.view.GravityCompat;
+import androidx.drawerlayout.widget.DrawerLayout;
 
 import com.RightDirection.ShoppingList.R;
 import com.RightDirection.ShoppingList.adapters.ListAdapterMainActivity;
@@ -37,38 +32,29 @@ import com.RightDirection.ShoppingList.fragments.InputNameDialogFragment;
 import com.RightDirection.ShoppingList.interfaces.IListItem;
 import com.RightDirection.ShoppingList.models.ShoppingList;
 import com.RightDirection.ShoppingList.models.User;
-import com.RightDirection.ShoppingList.services.AlarmReceiver;
+import com.RightDirection.ShoppingList.services.ExchangeWorker;
 import com.RightDirection.ShoppingList.utils.FirebaseUtil;
-import com.RightDirection.ShoppingList.views.CustomRecyclerView;
-import com.RightDirection.ShoppingList.utils.EmailReceiver;
 import com.RightDirection.ShoppingList.utils.SL_ContentProvider;
 import com.RightDirection.ShoppingList.utils.Utils;
-import com.RightDirection.ShoppingList.utils.WrongEmailProtocolException;
+import com.RightDirection.ShoppingList.views.CustomRecyclerView;
 import com.RightDirection.ShoppingList.views.NpaLinearLayoutManager;
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.request.RequestOptions;
-import com.google.android.gms.appinvite.AppInviteInvitation;
-import com.google.android.gms.common.ConnectionResult;
-import com.google.android.gms.common.api.GoogleApiClient;
+import com.google.android.material.floatingactionbutton.FloatingActionButton;
+import com.google.android.material.navigation.NavigationView;
 
-import java.lang.ref.WeakReference;
-import java.text.DateFormat;
 import java.util.ArrayList;
-import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
 
-import com.gu.toolargetool.TooLargeTool;
-
 public class MainActivity extends BaseActivity implements android.app.LoaderManager.LoaderCallbacks<Cursor>,
-        InputNameDialogFragment.IInputListNameDialogListener, NavigationView.OnNavigationItemSelectedListener,
-        GoogleApiClient.OnConnectionFailedListener {
+        InputNameDialogFragment.IInputListNameDialogListener, NavigationView.OnNavigationItemSelectedListener {
 
     private ArrayList<IListItem> mShoppingLists;
     private ListAdapterMainActivity mShoppingListsAdapter;
     private DrawerLayout mDrawerLayout;
+    private OnBackPressedCallback mDrawerBackCallback;
     private BroadcastReceiver mServiceReceiver;
-    private static final long CHECK_INTERVAL = 60000;
     private boolean mUserSignInInfoExpanded = false;
     private static final String TAG = MainActivity.class.getSimpleName();
     private static final int REQUEST_INVITE = 5;
@@ -77,8 +63,6 @@ public class MainActivity extends BaseActivity implements android.app.LoaderMana
     protected void onCreate(Bundle savedInstanceState) {
         // Запустим главную активность
         super.onCreate(savedInstanceState);
-
-        TooLargeTool.startLogging(getApplication());
 
         setContentView(R.layout.activity_main);
 
@@ -89,11 +73,27 @@ public class MainActivity extends BaseActivity implements android.app.LoaderMana
         Toolbar toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
         mDrawerLayout = findViewById(R.id.drawer_layout);
+        mDrawerBackCallback = new OnBackPressedCallback(false) {
+            @Override
+            public void handleOnBackPressed() {
+                mDrawerLayout.closeDrawer(GravityCompat.START);
+            }
+        };
+        getOnBackPressedDispatcher().addCallback(this, mDrawerBackCallback);
+
         ActionBarDrawerToggle toggle = new ActionBarDrawerToggle(
                 this, mDrawerLayout, toolbar, R.string.navigation_drawer_open,
-                R.string.navigation_drawer_close){
+                R.string.navigation_drawer_close) {
+            @Override
+            public void onDrawerOpened(View drawerView) {
+                super.onDrawerOpened(drawerView);
+                mDrawerBackCallback.setEnabled(true);
+            }
+
             @Override
             public void onDrawerClosed(View drawerView) {
+                super.onDrawerClosed(drawerView);
+                mDrawerBackCallback.setEnabled(false);
                 // При след. открытии инфо пользователя должно быть свернуто
                 mUserSignInInfoExpanded = false;
                 configNavView();
@@ -135,28 +135,9 @@ public class MainActivity extends BaseActivity implements android.app.LoaderMana
         TextView emptyView = findViewById(R.id.empty_view);
         if (emptyView != null) recyclerView.setEmptyView(emptyView);
 
-        if (FirebaseUtil.userSignedIn(this)) scheduleStartServiceReceiveShoppingListsAlarm();
-    }
-
-    // Запустим расписание
-    @SuppressLint("UnspecifiedImmutableFlag")
-    private void scheduleStartServiceReceiveShoppingListsAlarm() {
-        // Создаем намерение, которое будет выполняться AlarmReceiver-ом
-        Intent intent = new Intent(getApplicationContext(), AlarmReceiver.class);
-        // Создаем "ожидающее намерение", которое будет срабатывать на событии AlarmManager-а
-        final PendingIntent pIntent;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            pIntent = PendingIntent.getBroadcast(this, AlarmReceiver.REQUEST_CODE,
-                    intent, PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        }
-        else{
-            pIntent = PendingIntent.getBroadcast(this, AlarmReceiver.REQUEST_CODE,
-                    intent, PendingIntent.FLAG_UPDATE_CURRENT);
-        }
-        // Запускаем AlarmManager с текущего момента
-        AlarmManager alarm = (AlarmManager) this.getSystemService(Context.ALARM_SERVICE);
-        if (alarm != null) {
-            alarm.setInexactRepeating(AlarmManager.RTC, System.currentTimeMillis(), AlarmManager.INTERVAL_HOUR, pIntent);
+        if (FirebaseUtil.userSignedIn(this)) {
+            ExchangeWorker.schedulePeriodicExchange(this);
+            requestNotificationPermissionIfNeeded();
         }
     }
 
@@ -198,7 +179,7 @@ public class MainActivity extends BaseActivity implements android.app.LoaderMana
                         .into(userPhoto);
             }
 
-        } else{
+        } else {
             navView.inflateMenu(R.menu.activity_main_menu);
 
             appTitle.setVisibility(View.VISIBLE);
@@ -207,11 +188,7 @@ public class MainActivity extends BaseActivity implements android.app.LoaderMana
 
         MenuItem actionEditUnits = navView.getMenu().findItem(R.id.action_edit_units_list);
         if (actionEditUnits != null) {
-            if (Utils.showUnits(this)){
-                actionEditUnits.setVisible(true);
-            } else{
-                actionEditUnits.setVisible(false);
-            }
+            actionEditUnits.setVisible(Utils.showUnits(this));
         }
 
         final View arrowDropDown = userSignInInfo.findViewById(R.id.imgArrowDropDown);
@@ -229,12 +206,12 @@ public class MainActivity extends BaseActivity implements android.app.LoaderMana
         NavigationView navView = findViewById(R.id.nav_view);
         final View arrowDropDown = userSignInInfo.findViewById(R.id.imgArrowDropDown);
         final View arrowDropUp = userSignInInfo.findViewById(R.id.imgArrowDropUp);
-        if (mUserSignInInfoExpanded){
+        if (mUserSignInInfoExpanded) {
             navView.getMenu().clear();
             navView.inflateMenu(R.menu.activity_main_menu_authorized);
             arrowDropDown.setVisibility(View.VISIBLE);
             arrowDropUp.setVisibility(View.GONE);
-        }else{
+        } else {
             navView.getMenu().clear();
             navView.inflateMenu(R.menu.activity_main_user_authorized_actions);
             arrowDropDown.setVisibility(View.GONE);
@@ -244,25 +221,23 @@ public class MainActivity extends BaseActivity implements android.app.LoaderMana
     }
 
     @Override
-    public void onBackPressed() {
-        if (mDrawerLayout.isDrawerOpen(GravityCompat.START)) {
-            mDrawerLayout.closeDrawer(GravityCompat.START);
-        } else {
-            super.onBackPressed();
-        }
-    }
-
-    @Override
     protected void onStop() {
         super.onStop();
 
-        if (mDrawerLayout.isDrawerOpen(GravityCompat.START))
+        if (mDrawerLayout.isDrawerOpen(GravityCompat.START)) {
             mDrawerLayout.closeDrawer(GravityCompat.START);
+        }
+        if (mDrawerBackCallback != null) {
+            mDrawerBackCallback.setEnabled(false);
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        if (mDrawerBackCallback != null && mDrawerLayout != null) {
+            mDrawerBackCallback.setEnabled(mDrawerLayout.isDrawerOpen(GravityCompat.START));
+        }
 
         // Необходимо перезапустить загрузчик, например, при смене ориентации экрана
         getLoaderManager().restartLoader(0, null, this);
@@ -286,7 +261,7 @@ public class MainActivity extends BaseActivity implements android.app.LoaderMana
                 }
             }
         };
-        this.registerReceiver(mServiceReceiver, serviceActiveFilter);
+        ContextCompat.registerReceiver(this, mServiceReceiver, serviceActiveFilter, ContextCompat.RECEIVER_NOT_EXPORTED);
     }
 
     @Override
@@ -327,11 +302,7 @@ public class MainActivity extends BaseActivity implements android.app.LoaderMana
             Collections.sort(mShoppingLists, new Comparator<IListItem>() {
                 @Override
                 public int compare(IListItem lhs, IListItem rhs) {
-                    return compare(rhs.getId(), lhs.getId());
-                }
-
-                private int compare(long x, long y) {
-                    return (x < y) ? -1 : ((x == y) ? 0 : 1);
+                    return Long.compare(rhs.getId(), lhs.getId());
                 }
             });
         }
@@ -340,7 +311,6 @@ public class MainActivity extends BaseActivity implements android.app.LoaderMana
 
     @Override
     public void onLoaderReset(android.content.Loader<Cursor> loader) {
-
     }
 
     @Override
@@ -357,194 +327,65 @@ public class MainActivity extends BaseActivity implements android.app.LoaderMana
 
     @Override
     public boolean onNavigationItemSelected(@NonNull MenuItem item) {
-        // Обработаем нажатие на пункт меню после закрытия панели навигации, чтобы позволить
-        // анимации закрытия панели навигации доиграть до конца. Иначе будет заметный лаг.
         handleItemClick(item.getItemId());
-
         return true;
     }
 
     private void handleItemClick(int id) {
-        switch (id) {
-            case R.id.action_settings: {
-                Intent intent = new Intent(this, SettingsActivity.class);
+        if (id == R.id.action_settings) {
+            Intent intent = new Intent(this, SettingsActivity.class);
+            startActivity(intent);
+        } else if (id == R.id.action_edit_products_list) {
+            Intent intent = new Intent(this, ProductsListActivity.class);
+            startActivity(intent);
+        } else if (id == R.id.action_edit_units_list) {
+            Intent intent = new Intent(this, UnitsListActivity.class);
+            startActivity(intent);
+        } else if (id == R.id.action_edit_categories_list) {
+            Intent intent = new Intent(this, CategoriesListActivity.class);
+            startActivity(intent);
+        } else if (id == R.id.action_feedback) {
+            try {
+                startActivity(Utils.getSendEmailIntent(getString(R.string.feedback_email),
+                        getString(R.string.feedback),
+                        "\n\n\n\n" + getString(R.string.email_body_divider)
+                                + "\n" + Utils.getDeviceName() + "\nAndroid " + Build.VERSION.RELEASE,
+                        null));
+            } catch (ActivityNotFoundException e) {
+                Log.w(TAG, "Email activity not found", e);
+                Toast.makeText(this, R.string.email_activity_not_found_exception_text,
+                        Toast.LENGTH_SHORT).show();
+            } catch (Exception e) {
+                Log.w(TAG, "Exception raises during sending mail", e);
+            }
+        } else if (id == R.id.action_estimate) {
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setData(Uri.parse(getString(R.string.market_app_link)));
+            startActivity(intent);
+        } else if (id == R.id.action_sign_in || id == R.id.action_profile) {
+            Intent intent = new Intent(this, ProfileActivity.class);
+            startActivity(intent);
+        } else if (id == R.id.action_friends) {
+            if (FirebaseUtil.userSignedIn(this)) {
+                Intent intent = new Intent(this, FriendsActivity.class);
                 startActivity(intent);
-                break;
             }
-            case R.id.action_edit_products_list: {
-                Intent intent = new Intent(this, ProductsListActivity.class);
+        } else if (id == R.id.action_black_list) {
+            if (FirebaseUtil.userSignedIn(this)) {
+                Intent intent = new Intent(this, BlackListActivity.class);
                 startActivity(intent);
-                break;
             }
-            case R.id.action_edit_units_list: {
-                Intent intent = new Intent(this, UnitsListActivity.class);
-                startActivity(intent);
-                break;
+        } else if (id == R.id.action_receive_shopping_lists) {
+            if (FirebaseUtil.userSignedIn(this)) {
+                receiveShoppingListsFromFirebase();
             }
-            case R.id.action_receive_shopping_list_by_email: {
-                try {
-                    // Получим параметры подключения из настроек приложения
-                    SharedPreferences sharedPref = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
-                    String host = sharedPref.getString(getApplicationContext().getString(R.string.pref_key_email_host), "");
-                    String port = sharedPref.getString(getApplicationContext().getString(R.string.pref_key_email_port), "");
-                    String userName = sharedPref.getString(getApplicationContext().getString(R.string.pref_key_email_login), "");
-                    String password = sharedPref.getString(getApplicationContext().getString(R.string.pref_key_email_password), "");
-
-                    // В отдельном потоке скачем и обработаем электронные письма
-                    AsyncTaskDownloadEmail asyncTaskDownloadEmail = new AsyncTaskDownloadEmail(this);
-                    EmailReceiver receiver = new EmailReceiver(this);
-                    receiver.setServerProperties(host, port);
-                    receiver.setLogin(userName);
-                    receiver.setPassword(password);
-                    asyncTaskDownloadEmail.execute(receiver);
-
-                    // Сообщим пользователю о начале загрузки
-                    Toast.makeText(this, getString(R.string.loading), Toast.LENGTH_LONG).show();
-                } catch (WrongEmailProtocolException e) {
-                    e.printStackTrace();
-                    Toast.makeText(this, getString(R.string.wrong_email_protocol_exception_message),
-                            Toast.LENGTH_LONG).show();
-                }
-                break;
-            }
-            case R.id.action_edit_categories_list: {
-                Intent intent = new Intent(this, CategoriesListActivity.class);
-                startActivity(intent);
-                break;
-            }
-            case R.id.action_feedback: {
-                try {
-                    startActivity(Utils.getSendEmailIntent(getString(R.string.feedback_email),
-                            getString(R.string.feedback),
-                            "\n" + "\n" + "\n" + "\n" + getString(R.string.email_body_divider)
-                                    + "\n" + Utils.getDeviceName() + "\nAndroid " + Build.VERSION.RELEASE,
-                            null));
-                } catch (ActivityNotFoundException e) {
-                    System.out.println("Exception raises during sending mail. Discription: " + e);
-                    Toast.makeText(this, R.string.email_activity_not_found_exception_text,
-                            Toast.LENGTH_SHORT).show();
-                } catch (Exception e) {
-                    System.out.println("Exception raises during sending mail. Discription: " + e);
-                }
-                break;
-            }
-            case R.id.action_estimate: {
-                Intent intent = new Intent(Intent.ACTION_VIEW);
-                intent.setData(Uri.parse(getString(R.string.market_app_link)));
-                startActivity(intent);
-                break;
-            }
-            case R.id.action_sign_in:
-            case R.id.action_profile: {
-                Intent intent = new Intent(this, ProfileActivity.class);
-                startActivity(intent);
-                break;
-            }
-            case R.id.action_friends: {
-                if (FirebaseUtil.userSignedIn(this)) {
-                    Intent intent = new Intent(this, FriendsActivity.class);
-                    startActivity(intent);
-                }
-                break;
-            }
-            case R.id.action_black_list: {
-                if (FirebaseUtil.userSignedIn(this)) {
-                    Intent intent = new Intent(this, BlackListActivity.class);
-                    startActivity(intent);
-                }
-                break;
-            }
-            case R.id.action_receive_shopping_lists: {
-                if (FirebaseUtil.userSignedIn(this)) {
-                    receiveShoppingListsFromFirebase();
-                }
-                break;
-            }
-            case R.id.action_invite_friends: {
-                Utils.sendInvitation(this, getString(R.string.invitation_message), REQUEST_INVITE);
-                break;
-            }
+        } else if (id == R.id.action_invite_friends) {
+            Utils.sendInvitation(this, getString(R.string.invitation_message), REQUEST_INVITE);
         }
     }
 
     private void receiveShoppingListsFromFirebase() {
         FirebaseUtil.restartServiceToReceiveShoppingListsFromFirebase(this);
-    }
-
-    @Override
-    public void onConnectionFailed(@NonNull ConnectionResult connectionResult) {
-        Log.w(TAG, "onConnectionFailed:" + connectionResult);
-    }
-
-    private static class AsyncTaskDownloadEmail extends AsyncTask<EmailReceiver, Integer, ArrayList<ShoppingList>> {
-        private final WeakReference<MainActivity> activityReference;
-
-        // В конструкторе получим слабую ссылку на активность (чтобы избежать утечек памяти - см.
-        // https://stackoverflow.com/questions/44309241/warning-this-asynctask-class-should-be-static-or-leaks-might-occur)
-        AsyncTaskDownloadEmail(MainActivity activity) {
-            activityReference = new WeakReference<>(activity);
-        }
-
-        @Override
-        protected ArrayList<ShoppingList> doInBackground(EmailReceiver... params) {
-
-            ArrayList<ShoppingList> loadedShoppingLists = new ArrayList<>();
-
-            MainActivity activity = activityReference.get();
-
-            if ((params.length <= 0) || (activity == null)) return loadedShoppingLists;
-
-            try {
-                EmailReceiver receiver = params[0];
-                ArrayList<String> fileNames = receiver.getShoppingListsJSONFilesFromEmails();
-
-                // Загружаем новый списков покупок
-                for (String fileName : fileNames) {
-                    String jsonStr = Utils.getStringFromFile(fileName);
-
-                    ArrayList<IListItem> products = Utils.getProductsFromJSON(jsonStr);
-
-                    // Сформируем имя нового списка покупок
-                    Calendar calendar = Calendar.getInstance();
-                    DateFormat dateFormat = android.text.format.DateFormat.getDateFormat(activity.getApplicationContext());
-                    String newListName = Utils.getListNameFromJSON(jsonStr) + " "
-                            + activity.getString(R.string.loaded) + " "
-                            + dateFormat.format(calendar.getTime());
-
-                    // Создадим  новый объект-лист покупок
-                    ShoppingList newShoppingList = new ShoppingList(Utils.EMPTY_ID, newListName, products);
-
-                    // Сначала нужно добавить новые продукты из списка в базу данных.
-                    // Синхронизацияя должна производиться по полю Name
-                    newShoppingList.addNotExistingProductsToDBandSetId(activity.getApplicationContext());
-
-                    // Сохраним новый лист покупок в базе данных
-                    newShoppingList.addToDB(activity.getApplicationContext());
-                    loadedShoppingLists.add(newShoppingList);
-                }
-
-                return loadedShoppingLists;
-            } catch (Exception e) {
-                e.printStackTrace();
-                return loadedShoppingLists;
-            }
-        }
-
-        @Override
-        protected void onPostExecute(ArrayList<ShoppingList> loadedShoppingLists) {
-            super.onPostExecute(loadedShoppingLists);
-
-            MainActivity activity = activityReference.get();
-            if (activity == null) return;
-
-            // В случае, успешной загрузки оповестим адаптер об изменении
-            if (loadedShoppingLists.size() > 0) {
-                activity.updateWithLoadedShoppingLists(loadedShoppingLists);
-            } else {
-                Toast.makeText(activity.getApplicationContext(), activity.getString(R.string.no_emails_for_loading),
-                        Toast.LENGTH_LONG).show();
-            }
-        }
     }
 
     @Override
@@ -554,13 +395,7 @@ public class MainActivity extends BaseActivity implements android.app.LoaderMana
         Log.d(TAG, "onActivityResult: requestCode=" + requestCode + ", resultCode=" + resultCode);
 
         if (requestCode == REQUEST_INVITE) {
-            if (resultCode == RESULT_OK) {
-                // Проверим сколько приглашений было отправлено
-                String[] ids = AppInviteInvitation.getInvitationIds(resultCode, data);
-                Log.d(TAG, "Invitations sent: " + ids.length);
-            } else {
-                Log.d(TAG, "Failed to send invitation.");
-            }
+            Log.d(TAG, "Invite chooser finished with resultCode=" + resultCode);
         }
     }
 }

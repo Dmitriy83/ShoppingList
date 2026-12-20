@@ -1,33 +1,30 @@
 package com.RightDirection.ShoppingList.activities;
 
-import android.annotation.SuppressLint;									   
-import android.app.AlarmManager;
-import android.app.PendingIntent;
-import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
-import androidx.annotation.NonNull;
-import androidx.appcompat.app.ActionBar;
-import androidx.appcompat.widget.Toolbar;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.appcompat.app.ActionBar;
+import androidx.appcompat.widget.Toolbar;
+
 import com.RightDirection.ShoppingList.R;
 import com.RightDirection.ShoppingList.models.User;
-import com.RightDirection.ShoppingList.services.AlarmReceiver;
+import com.RightDirection.ShoppingList.services.ExchangeWorker;
 import com.RightDirection.ShoppingList.utils.FirebaseObservables;
+import com.RightDirection.ShoppingList.utils.FirebaseUtil;
 import com.RightDirection.ShoppingList.utils.Utils;
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.request.RequestOptions;
-import com.google.android.gms.auth.api.Auth;
+import com.google.android.gms.auth.api.signin.GoogleSignIn;
 import com.google.android.gms.auth.api.signin.GoogleSignInAccount;
+import com.google.android.gms.auth.api.signin.GoogleSignInClient;
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions;
-import com.google.android.gms.auth.api.signin.GoogleSignInResult;
-import com.google.android.gms.common.ConnectionResult;
-import com.google.android.gms.common.api.GoogleApiClient;
+import com.google.android.gms.common.api.ApiException;
+import com.google.android.gms.tasks.Task;
 import com.google.firebase.auth.AuthCredential;
 import com.google.firebase.auth.AuthResult;
 import com.google.firebase.auth.FirebaseAuth;
@@ -35,7 +32,6 @@ import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.auth.GoogleAuthProvider;
 import com.google.firebase.database.DatabaseError;
 import com.google.firebase.database.DatabaseReference;
-import com.RightDirection.ShoppingList.utils.FirebaseUtil;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -46,9 +42,7 @@ import de.hdodenhof.circleimageview.CircleImageView;
 import io.reactivex.android.schedulers.AndroidSchedulers;
 import io.reactivex.functions.Consumer;
 
-public class ProfileActivity extends BaseActivity implements
-        View.OnClickListener,
-        GoogleApiClient.OnConnectionFailedListener {
+public class ProfileActivity extends BaseActivity implements View.OnClickListener {
 
     private static final String TAG = "ProfileActivity";
     private ViewGroup mProfileUi;
@@ -56,7 +50,7 @@ public class ProfileActivity extends BaseActivity implements
     private FirebaseAuth mAuth;
     private CircleImageView mProfilePhoto;
     private TextView mProfileUsername;
-    private GoogleApiClient mGoogleApiClient;
+    private GoogleSignInClient mGoogleSignInClient;
 
     private static final int RC_SIGN_IN = 103;
 
@@ -70,22 +64,18 @@ public class ProfileActivity extends BaseActivity implements
         setSupportActionBar(toolbar);
         // Добавим кнопку Up на toolbar
         ActionBar actionBar = getSupportActionBar();
-        if (actionBar != null) getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+        if (actionBar != null) actionBar.setDisplayHomeAsUpEnabled(true);
 
         setTitle(R.string.authentication);
 
-        // Initialize authentication and set up callbacks
+        // Initialize authentication and set up GoogleSignInClient
         mAuth = FirebaseAuth.getInstance();
 
-        // GoogleApiClient with Sign In
-        mGoogleApiClient = new GoogleApiClient.Builder(this)
-                .enableAutoManage(this, this)
-                .addApi(Auth.GOOGLE_SIGN_IN_API,
-                        new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-                                .requestEmail()
-                                .requestIdToken(getString(R.string.default_web_client_id))
-                                .build())
+        GoogleSignInOptions gso = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                .requestEmail()
+                .requestIdToken(getString(R.string.default_web_client_id))
                 .build();
+        mGoogleSignInClient = GoogleSignIn.getClient(this, gso);
 
         mSignInUi = findViewById(R.id.sign_in_ui);
         mProfileUi = findViewById(R.id.profile);
@@ -100,87 +90,84 @@ public class ProfileActivity extends BaseActivity implements
     @Override
     public void onClick(View v) {
         int id = v.getId();
-        switch(id) {
-            case R.id.launch_sign_in:
-                launchSignInIntent();
-                break;
-            case R.id.sign_out_button:
-                mAuth.signOut();
-                Auth.GoogleSignInApi.signOut(mGoogleApiClient);
+        if (id == R.id.launch_sign_in) {
+            launchSignInIntent();
+        } else if (id == R.id.sign_out_button) {
+            mAuth.signOut();
+            if (mGoogleSignInClient != null) {
+                mGoogleSignInClient.signOut();
+            }
 
-                cancelReceiveShoppingListsAlarm();
+            cancelReceiveShoppingListsAlarm();
 
-                showSignedOutUI();
-                break;
+            showSignedOutUI();
         }
     }
 
     private void launchSignInIntent() {
-        Intent intent = Auth.GoogleSignInApi.getSignInIntent(mGoogleApiClient);
+        Intent intent = mGoogleSignInClient.getSignInIntent();
         startActivityForResult(intent, RC_SIGN_IN);
     }
 
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        // Result returned from launching the Intent from GoogleSignInApi.getSignInIntent(...);
         if (requestCode == RC_SIGN_IN) {
-            GoogleSignInResult result = Auth.GoogleSignInApi.getSignInResultFromIntent(data);
-            handleGoogleSignInResult(result);
-        }
-    }
-
-    private void handleGoogleSignInResult(GoogleSignInResult result) {
-        Log.d(TAG, "handleSignInResult:" + result.getStatus());
-        if (result.isSuccess()) {
-            // Successful Google sign in, authenticate with Firebase.
-            GoogleSignInAccount acct = result.getSignInAccount();
-            firebaseAuthWithGoogle(acct);
-        } else {
-            // Unsuccessful Google Sign In, show signed-out UI
-            Log.d(TAG, "Google Sign-In failed.");
+            Task<GoogleSignInAccount> task = GoogleSignIn.getSignedInAccountFromIntent(data);
+            try {
+                GoogleSignInAccount acct = task.getResult(ApiException.class);
+                if (acct != null) {
+                    firebaseAuthWithGoogle(acct);
+                } else {
+                    Log.d(TAG, "Google Sign-In returned null account.");
+                }
+            } catch (ApiException e) {
+                Log.w(TAG, "Google Sign-In failed: code=" + e.getStatusCode(), e);
+            }
         }
     }
 
     private void firebaseAuthWithGoogle(GoogleSignInAccount acct) {
-        Log.d(TAG, "firebaseAuthWithGooogle:" + acct.getId());
+        Log.d(TAG, "firebaseAuthWithGoogle:" + acct.getId());
         AuthCredential credential = GoogleAuthProvider.getCredential(acct.getIdToken(), null);
         showProgressDialog(getString(R.string.profile_progress_message));
 
-        FirebaseObservables.signInObservable(mAuth, credential)
+        addDisposable(FirebaseObservables.signInObservable(mAuth, credential)
                 .timeout(Utils.TIMEOUT, TimeUnit.MILLISECONDS)
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(
                         new Consumer<AuthResult>() {
                             @Override
-                            public void accept(AuthResult result) throws Exception {
+                            public void accept(AuthResult result) {
                                 handleFirebaseAuthResult(result);
                             }
                         },
                         new Consumer<Throwable>() {
                             @Override
-                            public void accept(Throwable e) throws Exception {
+                            public void accept(Throwable e) {
                                 if (e instanceof TimeoutException) {
                                     Toast.makeText(getApplicationContext(), R.string.connection_timeout_exceeded,
                                             Toast.LENGTH_LONG).show();
-                                } else{
+                                } else {
                                     Toast.makeText(getApplicationContext(),
                                             getString(R.string.authentication_failed) + e.getMessage(),
                                             Toast.LENGTH_LONG).show();
                                 }
                                 handleFirebaseAuthResult(null);
                             }
-                        });
+                        }));
     }
 
     private void handleFirebaseAuthResult(AuthResult result) {
         dismissProgressDialog();
-        if (result != null) {
+        if (result != null && result.getUser() != null) {
             showSignedInUI(result.getUser());
+            requestNotificationPermissionIfNeeded();
         } else {
             showSignedOutUI();
         }
     }
+
     private void showSignedInUI(FirebaseUser firebaseUser) {
         Log.d(TAG, "Showing signed in UI");
         mSignInUi.setVisibility(View.GONE);
@@ -199,7 +186,7 @@ public class ProfileActivity extends BaseActivity implements
         updateValues.put("name", userName);
         String photoUrl = firebaseUser.getPhotoUrl() != null ? firebaseUser.getPhotoUrl().toString() : null;
         updateValues.put("photoUrl", photoUrl);
-        // По адроесу эл. почты будет осуществляться поиск друзей в базе
+        // По адресу эл. почты будет осуществляться поиск друзей в базе
         String userEmail = firebaseUser.getEmail();
         updateValues.put(FirebaseUtil.EMAIL_KEY, userEmail);
 
@@ -209,7 +196,7 @@ public class ProfileActivity extends BaseActivity implements
                     @Override
                     public void onComplete(DatabaseError firebaseError, DatabaseReference databaseReference) {
                         if (firebaseError != null) {
-                            Toast.makeText(ProfileActivity.this,
+                            Toast.makeText(getApplicationContext(),
                                     "Couldn't save user data: " + firebaseError.getMessage(),
                                     Toast.LENGTH_LONG).show();
                         }
@@ -219,9 +206,11 @@ public class ProfileActivity extends BaseActivity implements
         // Сохраним текущего пользователя в настройках, чтобы отображать информацию о нем,
         // даже если соединение с интернет отсутствует
         FirebaseUtil.writeUserToPref(this, new User(firebaseUser.getUid(), userName, photoUrl));
+        ExchangeWorker.schedulePeriodicExchange(this);
     }
 
     private void loadProfileIcon(String url) {
+        if (isFinishing() || isDestroyed()) return;
         Glide.with(this)
                 .load(url)
                 .apply(new RequestOptions()
@@ -242,22 +231,8 @@ public class ProfileActivity extends BaseActivity implements
         FirebaseUtil.removeUserFromPref(this);
     }
 
-	@SuppressLint("UnspecifiedImmutableFlag")										 
     private void cancelReceiveShoppingListsAlarm() {
-        Intent intent = new Intent(getApplicationContext(), AlarmReceiver.class);
-        final PendingIntent pIntent;
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-            pIntent = PendingIntent.getBroadcast(this, AlarmReceiver.REQUEST_CODE,
-                    intent, PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-		}
-        else{
-            pIntent = PendingIntent.getBroadcast(this, AlarmReceiver.REQUEST_CODE,
-                    intent, PendingIntent.FLAG_UPDATE_CURRENT);
-        }
-        AlarmManager alarm = (AlarmManager) this.getSystemService(Context.ALARM_SERVICE);
-        if (alarm != null) {
-            alarm.cancel(pIntent);
-        }
+        ExchangeWorker.cancelPeriodicExchange(this);
     }
 
     @Override
@@ -270,10 +245,5 @@ public class ProfileActivity extends BaseActivity implements
         } else {
             showSignedOutUI();
         }
-    }
-
-    @Override
-    public void onConnectionFailed(@NonNull ConnectionResult connectionResult) {
-        Log.w(TAG, "onConnectionFailed:" + connectionResult);
     }
 }

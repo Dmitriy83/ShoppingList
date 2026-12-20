@@ -25,8 +25,7 @@ import com.RightDirection.ShoppingList.utils.FirebaseUtil;
 import com.RightDirection.ShoppingList.utils.Utils;
 import com.RightDirection.ShoppingList.views.CustomRecyclerView;
 import com.RightDirection.ShoppingList.views.NpaLinearLayoutManager;
-import com.google.android.gms.common.ConnectionResult;
-import com.google.android.gms.common.api.GoogleApiClient;
+import com.google.firebase.database.DatabaseReference;
 
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -34,8 +33,7 @@ import java.util.concurrent.TimeoutException;
 import io.reactivex.android.schedulers.AndroidSchedulers;
 import io.reactivex.functions.Consumer;
 
-public class FriendsActivity extends BaseActivity implements
-        GoogleApiClient.OnConnectionFailedListener {
+public class FriendsActivity extends BaseActivity {
 
     private static final String TAG = FriendsActivity.class.getSimpleName();
     private ListAdapterUsers mFriendsAdapter;
@@ -75,7 +73,7 @@ public class FriendsActivity extends BaseActivity implements
             EditText etFriendEmail = findViewById(R.id.etFriendEmail);
             assert etFriendEmail != null;
             showProgressDialog(getString(R.string.searching));
-            FirebaseObservables.addFriendsByEmailObservable(etFriendEmail.getText().toString())
+            addDisposable(FirebaseObservables.addFriendsByEmailObservable(etFriendEmail.getText().toString().trim())
                     .timeout(Utils.TIMEOUT, TimeUnit.MILLISECONDS)
                     .observeOn(AndroidSchedulers.mainThread())
                     .subscribe(
@@ -106,7 +104,7 @@ public class FriendsActivity extends BaseActivity implements
                                                 Toast.LENGTH_LONG).show();
                                     }
                                 }
-                            });
+                            }));
         }
     };
 
@@ -131,13 +129,14 @@ public class FriendsActivity extends BaseActivity implements
     }
 
     @Override
-    public void onConnectionFailed(@NonNull ConnectionResult connectionResult) {
-        Log.w(TAG, "onConnectionFailed:" + connectionResult);
-    }
-
-    @Override
     protected void onStart() {
         super.onStart();
+
+        DatabaseReference friendsRef = FirebaseUtil.getFriendsRef();
+        if (friendsRef == null) {
+            finish();
+            return;
+        }
 
         // Обновление списка производим при каждом рестарте активности
         CustomRecyclerView recyclerView = findViewById(R.id.rvFriends);
@@ -147,12 +146,13 @@ public class FriendsActivity extends BaseActivity implements
         // т.к. содержимое не изменяет размер макета
         recyclerView.setHasFixedSize(true);
         recyclerView.setLayoutManager(new NpaLinearLayoutManager(this));
-        mFriendsAdapter = new ListAdapterUsers(this, FirebaseUtil.getFriendsRef());
+        mFriendsAdapter = new ListAdapterUsers(this, friendsRef);
         recyclerView.setAdapter(mFriendsAdapter);
+        mFriendsAdapter.startListening();
 
         // Добавим слушателя на событие, которое будет вызываться один раз.
         // В данном случае, при окончании первоначальной загрузки данных в адаптер.
-        FirebaseObservables.endLoadingToAdapterObservable()
+        addDisposable(FirebaseObservables.endLoadingToAdapterObservable(friendsRef)
                 .timeout(Utils.TIMEOUT, TimeUnit.MILLISECONDS)
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(
@@ -177,14 +177,14 @@ public class FriendsActivity extends BaseActivity implements
                                     System.out.println(R.string.connection_failed + " " + e.getMessage());
                                 }
                             }
-                        });
+                        }));
     }
 
     @Override
     protected void onStop() {
         super.onStop();
         // Очистим адаптер, что прекратит чтение из Firebase
-        mFriendsAdapter.cleanup();
+        if (mFriendsAdapter != null) mFriendsAdapter.stopListening();
     }
 
     private void showRecyclerViewProgressBar() {
@@ -201,7 +201,7 @@ public class FriendsActivity extends BaseActivity implements
     public boolean onOptionsItemSelected(MenuItem item) {
         switch (item.getItemId()) {
             case android.R.id.home: {
-                super.onBackPressed();
+                getOnBackPressedDispatcher().onBackPressed();
                 return true;
             }
             default:

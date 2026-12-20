@@ -18,6 +18,7 @@ import com.RightDirection.ShoppingList.interfaces.IListItem;
 import com.RightDirection.ShoppingList.models.Category;
 import com.RightDirection.ShoppingList.views.CustomRecyclerView;
 import com.RightDirection.ShoppingList.utils.SL_ContentProvider;
+import com.RightDirection.ShoppingList.utils.ShoppingListApplication;
 import com.RightDirection.ShoppingList.views.NpaLinearLayoutManager;
 import com.google.android.gms.ads.AdRequest;
 import com.google.android.gms.ads.AdView;
@@ -30,6 +31,7 @@ public class CategoriesListActivity extends BaseActivity implements LoaderManage
 
     private ArrayList<IListItem> mCategories;
     private ListAdapterCategoriesList mCategoriesAdapter;
+    private AdView mAdView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -62,9 +64,12 @@ public class CategoriesListActivity extends BaseActivity implements LoaderManage
         // Обновим список товаров из базы данных - запускается в onResume
         getLoaderManager().initLoader(0, null, this);
 
-        AdView mAdView = findViewById(R.id.adView);
-        AdRequest adRequest = new AdRequest.Builder().build();
-        mAdView.loadAd(adRequest);
+        ShoppingListApplication.ensureMobileAdsInitialized(this);
+        mAdView = findViewById(R.id.adView);
+        if (mAdView != null) {
+            AdRequest adRequest = new AdRequest.Builder().build();
+            mAdView.loadAd(adRequest);
+        }
 
         // Подключим меню
         Toolbar toolbar = findViewById(R.id.toolbar);
@@ -81,9 +86,22 @@ public class CategoriesListActivity extends BaseActivity implements LoaderManage
     @Override
     protected void onResume() {
         super.onResume();
+        if (mAdView != null) mAdView.resume();
 
         // Необходимо перезапустить загрузчик, например, при смене ориентации экрана
         getLoaderManager().restartLoader(0, null, this);
+    }
+
+    @Override
+    protected void onPause() {
+        if (mAdView != null) mAdView.pause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (mAdView != null) mAdView.destroy();
+        super.onDestroy();
     }
 
     private final View.OnClickListener onFabAddCategoryClick = new View.OnClickListener() {

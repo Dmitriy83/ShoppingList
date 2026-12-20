@@ -135,72 +135,65 @@ public class ListAdapterMainActivity extends BaseListAdapter {
             // Откроем список для редактирования
             if (mSelectedItem == null) { return false; }
 
-            switch (item.getItemId()) {
-                case R.id.imgDelete: {
-                    // Выведем вопрос об удалении списка покупок
-                    AlertDialog alertDialog = new AlertDialog.Builder(
-                            new ContextThemeWrapper(mParentActivity, mParentActivity.getApplicationInfo().theme)).create();
+            int itemId = item.getItemId();
+            if (itemId == R.id.imgDelete) {
+                // Выведем вопрос об удалении списка покупок
+                AlertDialog alertDialog = new AlertDialog.Builder(
+                        new ContextThemeWrapper(mParentActivity, mParentActivity.getApplicationInfo().theme)).create();
 
-                    alertDialog.setMessage(mParentActivity.getString(R.string.delete_shopping_list_question));
-                    alertDialog.setButton(AlertDialog.BUTTON_POSITIVE, mParentActivity.getString(R.string.ok),
-                            new DialogInterface.OnClickListener() {
-                                public void onClick(DialogInterface dialog, int which) {
-                                    dialog.dismiss();
+                alertDialog.setMessage(mParentActivity.getString(R.string.delete_shopping_list_question));
+                alertDialog.setButton(AlertDialog.BUTTON_POSITIVE, mParentActivity.getString(R.string.ok),
+                        new DialogInterface.OnClickListener() {
+                            public void onClick(DialogInterface dialog, int which) {
+                                dialog.dismiss();
 
-                                    // Удалим запись из БД по id
-                                    mSelectedItem.removeFromDB(mParentActivity);
+                                // Удалим запись из БД по id
+                                mSelectedItem.removeFromDB(mParentActivity);
 
-                                    // Обновим списки покупок
-                                    remove(mSelectedItem);
+                                // Обновим списки покупок
+                                remove(mSelectedItem);
 
-                                    mActionMode.finish(); // Action picked, so close the CAB
-                                }
-                            });
-                    alertDialog.setButton(AlertDialog.BUTTON_NEGATIVE, mParentActivity.getString(R.string.cancel),
-                            new DialogInterface.OnClickListener() {
-                                @Override
-                                public void onClick(DialogInterface dialog, int which) {
-                                    mActionMode.finish();
-                                }
-                            });
+                                mActionMode.finish(); // Action picked, so close the CAB
+                            }
+                        });
+                alertDialog.setButton(AlertDialog.BUTTON_NEGATIVE, mParentActivity.getString(R.string.cancel),
+                        new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                mActionMode.finish();
+                            }
+                        });
 
-                    alertDialog.show();
+                alertDialog.show();
 
-                    return true;
-                }
-                case R.id.action_edit_shopping_list: {
-                    mSelectedItem.startEditingActivity(mParentActivity);
-                    mode.finish(); // Action picked, so close the CAB
-                    return true;
-                }
-                case R.id.action_change_list_name: {
-                    // Откроем окно для ввода нового наименования списка/
-                    // Сохранение будет производиться в методе onDialogPositiveClick
-                    InputNameDialogFragment inputNameDialog = new InputNameDialogFragment();
-                    inputNameDialog.setInitName(mSelectedItem.getName());
-                    inputNameDialog.setId(mSelectedItem.getId());
-                    FragmentManager fragmentManager = mParentActivity.getFragmentManager();
-                    inputNameDialog.show(fragmentManager, null);
+                return true;
+            } else if (itemId == R.id.action_edit_shopping_list) {
+                mSelectedItem.startEditingActivity(mParentActivity);
+                mode.finish(); // Action picked, so close the CAB
+                return true;
+            } else if (itemId == R.id.action_change_list_name) {
+                // Откроем окно для ввода нового наименования списка/
+                // Сохранение будет производиться в методе onDialogPositiveClick
+                InputNameDialogFragment inputNameDialog = new InputNameDialogFragment();
+                inputNameDialog.setInitName(mSelectedItem.getName());
+                inputNameDialog.setId(mSelectedItem.getId());
+                FragmentManager fragmentManager = mParentActivity.getFragmentManager();
+                inputNameDialog.show(fragmentManager, null);
 
-                    mode.finish(); // Action picked, so close the CAB
-                    return true;
-                }
-                case R.id.action_share: {
-                    mSelectedItem.share(mParentActivity);
-                    mode.finish();
-                    return true;
-                }
-                case R.id.action_load_list: {
-                    mSelectedItem.startLoadShoppingListActivity(mParentActivity);
-                    mode.finish();
-                    return true;
-                }
-                case R.id.action_send_to_friend:{
-                    return mSelectedItem.openChooseRecipientActivity(mParentActivity);
-                }
-                default: {
-                    return false;
-                }
+                mode.finish(); // Action picked, so close the CAB
+                return true;
+            } else if (itemId == R.id.action_share) {
+                mSelectedItem.share(mParentActivity);
+                mode.finish();
+                return true;
+            } else if (itemId == R.id.action_load_list) {
+                mSelectedItem.startLoadShoppingListActivity(mParentActivity);
+                mode.finish();
+                return true;
+            } else if (itemId == R.id.action_send_to_friend) {
+                return mSelectedItem.openChooseRecipientActivity(mParentActivity);
+            } else {
+                return false;
             }
         }
 

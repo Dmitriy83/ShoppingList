@@ -3,6 +3,7 @@ package com.RightDirection.ShoppingList.activities;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.preference.PreferenceManager;
+import androidx.activity.OnBackPressedCallback;
 import androidx.fragment.app.Fragment;
 import androidx.appcompat.app.AppCompatActivity;
 import android.view.View;
@@ -19,21 +20,13 @@ public class HelpMainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_help_main);
 
-        Fragment fragment1 = new MainHelp1Fragment();
-
         FrameLayout fragmentContainer = findViewById(R.id.fragment_container);
-        if (fragmentContainer != null) {
-            // However, if we're being restored from a previous state,
-            // then we don't need to do anything and should return or else
-            // we could end up with overlapping fragments.
-            if (savedInstanceState != null) {
-                return;
-            }
-
+        if (fragmentContainer != null && savedInstanceState == null) {
+            Fragment fragment1 = new MainHelp1Fragment();
             // Add the fragment to the 'fragment_container' FrameLayout
             getSupportFragmentManager()
                     .beginTransaction()
-                    .add(R.id.fragment_container, fragment1, null)
+                    .add(R.id.fragment_container, fragment1, "help1")
                     .addToBackStack(null)
                     .commit();
         }
@@ -43,20 +36,22 @@ public class HelpMainActivity extends AppCompatActivity {
             @Override
             public void onClick(View view) { onBtnGotItClick(); }
         });
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                // Если в стеке всего один фрагмент, то не будем его убирать (иначе останется на форме одна кнопка), а закроем активность
+                if (getSupportFragmentManager().getBackStackEntryCount() <= 1) {
+                    finish();
+                } else {
+                    getSupportFragmentManager().popBackStack();
+                }
+            }
+        });
     }
 
     private void onBtnGotItClick() {
         finish();
-    }
-
-    @Override
-    public void onBackPressed() {
-        // Если в стеке всего один фрагмент, то не будем его убирать (иначе останется на форме одна кнопка), а закроем активность
-        if (getSupportFragmentManager().getBackStackEntryCount() == 1) {
-            finish();
-        } else {
-            super.onBackPressed();
-        }
     }
 
     @Override

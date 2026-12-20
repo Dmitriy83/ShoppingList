@@ -17,8 +17,7 @@ import com.RightDirection.ShoppingList.utils.FirebaseObservables;
 import com.RightDirection.ShoppingList.utils.FirebaseUtil;
 import com.RightDirection.ShoppingList.utils.Utils;
 import com.RightDirection.ShoppingList.views.CustomRecyclerView;
-import com.google.android.gms.common.ConnectionResult;
-import com.google.android.gms.common.api.GoogleApiClient;
+import com.google.firebase.database.DatabaseReference;
 
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -26,8 +25,7 @@ import java.util.concurrent.TimeoutException;
 import io.reactivex.android.schedulers.AndroidSchedulers;
 import io.reactivex.functions.Consumer;
 
-public class BlackListActivity extends BaseActivity implements
-        GoogleApiClient.OnConnectionFailedListener{
+public class BlackListActivity extends BaseActivity {
 
     private static final String TAG = "BlackListActivity";
     private ListAdapterUsers mBlackListAdapter;
@@ -54,13 +52,14 @@ public class BlackListActivity extends BaseActivity implements
     }
 
     @Override
-    public void onConnectionFailed(@NonNull ConnectionResult connectionResult) {
-        Log.w(TAG, "onConnectionFailed:" + connectionResult);
-    }
-
-    @Override
     protected void onStart() {
         super.onStart();
+
+        DatabaseReference blackListRef = FirebaseUtil.getBlackListRef();
+        if (blackListRef == null) {
+            finish();
+            return;
+        }
 
         // Обновление списка производим при каждом рестарте активности
         CustomRecyclerView recyclerView = findViewById(R.id.rvBlackList);
@@ -70,12 +69,13 @@ public class BlackListActivity extends BaseActivity implements
         // т.к. содержимое не изменяет размер макета
         recyclerView.setHasFixedSize(true);
         recyclerView.setLayoutManager(new LinearLayoutManager(this));
-        mBlackListAdapter = new ListAdapterUsers(this, FirebaseUtil.getBlackListRef());
+        mBlackListAdapter = new ListAdapterUsers(this, blackListRef);
         recyclerView.setAdapter(mBlackListAdapter);
+        mBlackListAdapter.startListening();
 
         // Добавим слушателя на событие, которое будет вызываться один раз.
         // В данном случае, при окончании первоначальной загрузки данных в адаптер.
-        FirebaseObservables.endLoadingToAdapterObservable()
+        addDisposable(FirebaseObservables.endLoadingToAdapterObservable(blackListRef)
                 .timeout(Utils.TIMEOUT, TimeUnit.MILLISECONDS)
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(
@@ -100,7 +100,7 @@ public class BlackListActivity extends BaseActivity implements
                                     System.out.println(R.string.connection_failed + " " + e.getMessage());
                                 }
                             }
-                        });
+                        }));
 
         /*FirebaseUtil.getBaseRef().child(".info/connected/")
                 .addValueEventListener(new ValueEventListener() {
@@ -124,7 +124,7 @@ public class BlackListActivity extends BaseActivity implements
     protected void onStop() {
         super.onStop();
         // Очистим адаптер, чтобы прекратит чтение из Firebase
-        mBlackListAdapter.cleanup();
+        if (mBlackListAdapter != null) mBlackListAdapter.stopListening();
     }
 
     private void showRecyclerViewProgressBar(){

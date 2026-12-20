@@ -5,6 +5,7 @@ import android.content.CursorLoader;
 import android.content.Intent;
 import android.database.Cursor;
 import android.os.Bundle;
+import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.widget.Toolbar;
 import android.view.Menu;
@@ -109,6 +110,13 @@ public class ShoppingListEditingActivity extends BaseActivity implements IOnNewI
                 tvSumInfo.setVisibility(View.GONE);
             }
         }
+        // Обработаем нажатие кнопки Назад (включая Predictive Back на Android 16)
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                saveListAndGoToInShopActivity();
+            }
+        });
     }
 
     @Override
@@ -273,12 +281,6 @@ public class ShoppingListEditingActivity extends BaseActivity implements IOnNewI
     }
 
     @Override
-    public void onBackPressed() {
-        saveListAndGoToInShopActivity();
-        //super.onBackPressed();
-    }
-
-    @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         // Обработаем нажатие на элемент подменю.
         int id = item.getItemId();
@@ -286,37 +288,24 @@ public class ShoppingListEditingActivity extends BaseActivity implements IOnNewI
         View view = findViewById(android.R.id.content);
         if (view == null) return super.onOptionsItemSelected(item);
 
-        switch (id) {
-            case R.id.action_save_list:
-            case android.R.id.home: { // Нажатие на стрелку (кнопка Up){
-                saveListAndGoToInShopActivity();
-                return true; // чтобы активность не закрылась по onOptionsItemSelected
-            }
-            case R.id.action_remove_all_items: {
-                removeAllItems();
-                break;
-            }
-            case R.id.action_go_to_in_shop_activity: {
-                // Сохраним список покупок и перейдем к активности "В магазине"
-                mGoToInShop = true;
-                saveListAndGoToInShopActivity();
-                break;
-            }
-            case R.id.action_share: {
-                prepareShoppingListForSending();
-                mShoppingList.share(this);
-                break;
-            }
-            case R.id.action_load_list: {
-                mShoppingList.startLoadShoppingListActivity(this);
-                finish();
-                break;
-            }
-            case R.id.action_send_to_friend: {
-                prepareShoppingListForSending();
-                mShoppingList.openChooseRecipientActivity(this);
-                break;
-            }
+        if (id == R.id.action_save_list || id == android.R.id.home) { // Нажатие на стрелку (кнопка Up)
+            saveListAndGoToInShopActivity();
+            return true; // чтобы активность не закрылась по onOptionsItemSelected
+        } else if (id == R.id.action_remove_all_items) {
+            removeAllItems();
+        } else if (id == R.id.action_go_to_in_shop_activity) {
+            // Сохраним список покупок и перейдем к активности "В магазине"
+            mGoToInShop = true;
+            saveListAndGoToInShopActivity();
+        } else if (id == R.id.action_share) {
+            prepareShoppingListForSending();
+            mShoppingList.share(this);
+        } else if (id == R.id.action_load_list) {
+            mShoppingList.startLoadShoppingListActivity(this);
+            finish();
+        } else if (id == R.id.action_send_to_friend) {
+            prepareShoppingListForSending();
+            mShoppingList.openChooseRecipientActivity(this);
         }
 
         return super.onOptionsItemSelected(item);
